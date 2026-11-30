@@ -2,17 +2,24 @@
 """
 Simulate in-game PS1 dialogue rendering using the patched atlas and native RTL engine.
 """
+import argparse
 import os
 import struct
 from PIL import Image
 
-BASE_DIR = r'./_work_ar'
+parser = argparse.ArgumentParser(description='Simulate in-game PS1 dialogue rendering with hardware-accurate 4bpp decoding.')
+parser.add_argument('--work-dir', default=r'./_work_ar', help='Working directory containing arc/ and out/')
+parser.add_argument('--step', type=int, default=10, help='Horizontal RTL step in pixels (matches SLUS_005.61)')
+parser.add_argument('--scale', type=int, default=2, help='Output integer upscale factor for crisp viewing')
+args, _ = parser.parse_known_args()
+
+BASE_DIR = args.work_dir
 ATLAS_PATH = os.path.join(BASE_DIR, 'arc', 'LOAD_U', '00010001.bin')
 PL00_PATH = os.path.join(BASE_DIR, 'arc', 'PL00_U', '00000015.bin')
 OUT_DIR = os.path.join(BASE_DIR, 'out', 'simulated_scenes')
 os.makedirs(OUT_DIR, exist_ok=True)
 
-# 1. Decode 4bpp 16x16 tiles from patched atlas
+# 1. Decode 4bpp 16x16 tiles from patched atlas (PS1 hardware order: low nibble = even x, high nibble = odd x)
 atlas = open(ATLAS_PATH, 'rb').read()
 
 tiles = {}
@@ -26,14 +33,14 @@ for code in range(256):
         for x in range(16):
             ax = tx * 16 + x
             b = atlas[row_off + (ax // 2)]
-            v = (b >> 4) if ax % 2 == 0 else (b & 0x0F)
+            v = (b & 0x0F) if (ax % 2 == 0) else ((b >> 4) & 0x0F)
             if v > 0:
                 gray = int((v / 15.0) * 255)
                 im.putpixel((x, y), (gray, gray, gray, 255))
     tiles[code] = im
 
 # 2. Render simulated textbox with native RTL engine
-def render_box_rtl(codes, title=""):
+def render_box_rtl(codes, title="", step=10):
     box = Image.new('RGBA', (256, 76), (0, 0, 0, 0))
     # Fill inner blue gradient (MMX4 textbox color)
     for y in range(4, 72):
@@ -55,9 +62,9 @@ def render_box_rtl(codes, title=""):
         box.putpixel((250, y), (100, 180, 255, 255))
         
     # In native RTL engine:
-    # baseX is 216 (PS1 X = 104)
-    # curX steps by -9
-    baseX = 216
+    # baseX is 224 (PS1 X = 104, right edge inside 256px box)
+    # curX steps by -step (default -10)
+    baseX = 224
     baseY = 8
     curX = baseX
     curY = baseY
@@ -74,7 +81,7 @@ def render_box_rtl(codes, title=""):
         elif c & 0x2000 or c & 0x8000:
             break
         else:
-            curX -= 9
+            curX -= step
             
     return box
 
@@ -102,7 +109,9 @@ for mi in [0, 1, 30]:
         pages.append(cur_page)
         
     for pi, page_codes in enumerate(pages):
-        img = render_box_rtl(page_codes, f"Msg {mi} Page {pi}")
+        img = render_box_rtl(page_codes, f"Msg {mi} Page {pi}", step=args.step)
+        if args.scale > 1:
+            img = img.resize((img.width * args.scale, img.height * args.scale), Image.Resampling.NEAREST)
         out_file = os.path.join(OUT_DIR, f"simulated_rtl_msg{mi:02d}_p{pi:02d}.png")
         img.save(out_file)
         print(f"Saved {out_file}")

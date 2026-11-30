@@ -4,18 +4,22 @@ Build 16x16 live Arabic font atlas and encode Arabic dialogue for Mega Man X4 (P
 Features:
   1. 100% preservation of original English font (0x40..0x8D):
      - Prevents corruption of menus, Save screen, Options, and HUD.
-  2. Slender, crisp font (Tahoma Regular size 10):
-     - Thin 1-2px retro strokes matching original Capcom font style.
-     - Fully visible dots above and below the baseline.
-     - Open, unblocked loops/counters in letters (م, ف, ق, و).
-  3. Single-row baseline Kashida connection strictly on row 10:
-     - Connects cursive Arabic seamlessly without obscuring lower dots on row 11.
-  4. Correct PS1 4bpp nibble order:
-     - Even x in high nibble, odd x in low nibble (preserves pixel sharpness).
-  5. Native RTL engine support with right-aligned text starting at X = 108 (X -= 12).
+  2. Crisp, bold pixel-clean Arabic font (Tahoma Bold 11 at step -10px):
+     - Proportional horizontal width-clamping for wide glyphs (س ش ص ض ف ق ي ...) so
+       adjacent letters never collide or overlap.
+     - Fully visible dots above and below the baseline, open loops in (م, ف, ق, و, ه).
+     - Capcom-style 4bpp 16-level shading + 1px dark drop-shadow matching original font.
+  3. Seamless baseline Kashida connection strictly on rows 10..11:
+     - Matches Tahoma Bold 11's native tatweel rows without obscuring lower dots on row 13.
+  4. Hardware-accurate PS1 4bpp nibble order:
+     - Even x in LOW nibble (bits 0..3), odd x in HIGH nibble (bits 4..7).
+  5. Native RTL engine support with right-aligned text starting at X = 104 (X -= 10):
+     - Gives 10px advance per glyph so English digits (8-9px wide) never overlap and
+       20-character Arabic lines fit comfortably inside the 240px dialogue frame.
   6. Preserved boxLow (0x0800), line break (0x4000), page break (0x2000), end-of-msg (0x8000).
   7. Automatic digit reversal for proper LTR numbers in Arabic text.
 """
+import argparse
 import os
 import re
 import json
@@ -24,8 +28,13 @@ import unicodedata
 from PIL import Image, ImageDraw, ImageFont
 import arabic_reshaper
 
-BASE_DIR = r'./_work_ar'
-CAT_PATH = os.path.join(BASE_DIR, 'out', 'ar_catalog.json')
+parser = argparse.ArgumentParser(description='Build Arabic font atlas, dialogue, and RTL SLUS_005.61 for Mega Man X4 (PS1).')
+parser.add_argument('--work-dir', default=r'./_work_ar', help='Working directory containing arc/, disc/, out/')
+parser.add_argument('--catalog', default=None, help='Path to ar_dialogue_catalog.json (defaults to <work-dir>/out/ar_catalog.json)')
+args, _ = parser.parse_known_args()
+
+BASE_DIR = args.work_dir
+CAT_PATH = args.catalog or os.path.join(BASE_DIR, 'out', 'ar_catalog.json')
 ORIG_ATLAS = os.path.join(BASE_DIR, 'arc', 'LOAD_U', '00010001_orig.bin')
 OUT_ATLAS = os.path.join(BASE_DIR, 'arc', 'LOAD_U', '00010001.bin')
 ORIG_PL00 = os.path.join(BASE_DIR, 'arc', 'PL00_U', '00000015_orig.bin')
@@ -96,88 +105,119 @@ for ch in char_list:
 
 print('Code mapping verified: 0x40..0x8D is 100% reserved for English!')
 
-# 2. Render Font Atlas at 16x16 with bold, clean, readable retro strokes
+# 2. Render Font Atlas at 16x16 with crisp, bold, Capcom-style shaded strokes
 # Start from fresh original atlas to guarantee untouched English and system art
 atlas_bytes = bytearray(open(ORIG_ATLAS, 'rb').read())
-font = ImageFont.truetype('C:/Windows/Fonts/segoeuib.ttf', 11)
-step_val = 9
-
-preview_grid = Image.new('L', (256, 256), 0)
+font = ImageFont.truetype('C:/Windows/Fonts/tahomabd.ttf', 11)
+step_val = 10
+y_off = 1
 
 for ch in char_list:
     code = char_to_code[ch]
     tx = code % 16
     ty = code // 16
-    
+
     name = unicodedata.name(ch, '')
     is_initial = 'INITIAL' in name
     is_medial = 'MEDIAL' in name
     is_final = 'FINAL' in name
-    
+
     connect_left = is_initial or is_medial
     connect_right = is_final or is_medial
-    
-    im = Image.new('L', (16, 16), 0)
-    d = ImageDraw.Draw(im)
+
+    # Render onto a wide scratch canvas first so wide letters never clip before condensing
+    tmp = Image.new('L', (24, 16), 0)
+    d = ImageDraw.Draw(tmp)
     bb = d.textbbox((0, 0), ch, font=font)
-    bw = bb[2] - bb[0]
-    bh = bb[3] - bb[1]
-    
-    # Baseline for all characters in Segoe UI Bold 11 is row 10 when drawn at y=0.
-    # Align horizontally within 9px active width:
-    ox = max(0, (step_val - bw) // 2)
-    d.text((ox - bb[0], 0), ch, fill=255, font=font)
-    
-    # Baseline connection on row 10 (and row 9 for bold 2px baseline)
-    glyph_x = [x for x in range(16) if im.getpixel((x, 10)) > 50]
-    min_gx = min(glyph_x) if glyph_x else ox
-    max_gx = max(glyph_x) if glyph_x else ox + bw
-    
-    # Connect to next letter on left (screen X -= 9, so local x = 0..min_gx)
-    if connect_left:
-        for x in range(0, min_gx + 1):
-            im.putpixel((x, 10), 255)
-            im.putpixel((x, 9), max(im.getpixel((x, 9)), 180))
-            
-    # Connect to previous letter on right (screen X, so local x = max_gx..step_val)
-    if connect_right:
-        for x in range(max_gx, step_val + 1):
-            im.putpixel((x, 10), 255)
-            im.putpixel((x, 9), max(im.getpixel((x, 9)), 180))
-            
-    # Clear any connecting stroke past step_val to prevent clobbering next character sprite
-    if connect_right:
-        for x in range(step_val + 1, 16):
-            im.putpixel((x, 10), 0)
-            
-    preview_grid.paste(im, (tx * 16, ty * 16))
-    
-    # Write to 4bpp atlas:
-    # High nibble = even x (x % 2 == 0)
-    # Low nibble  = odd x  (x % 2 == 1)
+    d.text((2 - bb[0], y_off), ch, fill=255, font=font)
+
+    # Crop horizontally to active pixels
+    xs = [x for x in range(24) if any(tmp.getpixel((x, y)) > 20 for y in range(16))]
+    if xs:
+        x0, x1 = min(xs), max(xs) + 1
+        crop = tmp.crop((x0, 0, x1, 16))
+        cw = x1 - x0
+    else:
+        crop = tmp.crop((0, 0, 1, 16))
+        cw = 1
+
+    # Condense only wide glyphs (> step_val) proportionally so they never collide with neighbors
+    if cw > step_val:
+        crop = crop.resize((step_val, 16), Image.Resampling.LANCZOS)
+        cw = step_val
+
+    im = Image.new('L', (16, 16), 0)
+    is_alef_iso = ('ALEF' in name and 'ISOLATED' in name and 'LIGATURE' not in name)
+    if is_alef_iso:
+        # Place isolated Alef closer to left edge so 'ال' has natural spacing
+        ox = 2
+    else:
+        ox = max(0, (step_val - cw) // 2)
+    im.paste(crop, (ox, 0))
+
+    # Seamless baseline Kashida on rows 10..11 (exact Tahoma Bold 11 tatweel rows)
+    if connect_left or connect_right:
+        glyph_x = [x for x in range(step_val) if im.getpixel((x, 10)) > 80 or im.getpixel((x, 11)) > 80]
+        min_gx = min(glyph_x) if glyph_x else ox
+        max_gx = max(glyph_x) if glyph_x else (ox + cw - 1)
+
+        if connect_left:
+            for x in range(0, min_gx + 1):
+                im.putpixel((x, 10), 255)
+                im.putpixel((x, 11), max(im.getpixel((x, 11)), 220))
+
+        if connect_right:
+            for x in range(max_gx, step_val):
+                im.putpixel((x, 10), 255)
+                im.putpixel((x, 11), max(im.getpixel((x, 11)), 220))
+
+    # Quantize to 4bpp PS1 palette indices (0..15) + 1px dark drop-shadow (index 3)
+    pal = [[0] * 16 for _ in range(16)]
+    for y in range(16):
+        for x in range(16):
+            v = im.getpixel((x, y))
+            if v >= 160:
+                pal[y][x] = 14   # Solid bright white core (0x0E)
+            elif v >= 100:
+                pal[y][x] = 11   # Smooth highlight edge (0x0B)
+            elif v >= 50:
+                pal[y][x] = 8    # Soft anti-alias edge (0x08)
+            elif v >= 20:
+                pal[y][x] = 5    # Subtle outer edge (0x05)
+            else:
+                pal[y][x] = 0
+
+    out_pal = [row[:] for row in pal]
+    for y in range(15):
+        for x in range(min(15, step_val)):
+            if pal[y][x] >= 11 and out_pal[y + 1][x + 1] == 0:
+                out_pal[y + 1][x + 1] = 3  # Capcom-style 1px dark drop-shadow
+
+    # Write to PS1 4bpp atlas using HARDWARE-ACCURATE nibble order:
+    # Low nibble  (bits 0..3) = even x (left pixel)
+    # High nibble (bits 4..7) = odd x  (right pixel)
     for y in range(16):
         ay = ty * 16 + y
         row_offset = ay * 128
         for x in range(0, 16, 2):
             ax = tx * 16 + x
-            v_even = im.getpixel((x, y))
-            v_odd  = im.getpixel((x + 1, y))
-            
-            def to_pal(val):
-                if val > 140: return 14 # Solid bright core (0x0E)
-                if val > 65:  return 10 # Antialiasing edge (0x0A)
-                if val > 20:  return 6  # Subtle outer edge (0x06)
-                return 0
-                
-            n_hi = to_pal(v_even)
-            n_lo = to_pal(v_odd)
-            
-            byte_val = (n_hi << 4) | (n_lo & 0x0F)
-            atlas_bytes[row_offset + (ax // 2)] = byte_val
+            n_lo = out_pal[y][x]      # even x
+            n_hi = out_pal[y][x + 1]  # odd x
+            atlas_bytes[row_offset + (ax // 2)] = ((n_hi & 0x0F) << 4) | (n_lo & 0x0F)
 
 open(OUT_ATLAS, 'wb').write(bytes(atlas_bytes))
+
+# Render full 256x256 atlas preview decoded with hardware-accurate PS1 4bpp nibble order
+preview_grid = Image.new('L', (256, 256), 0)
+for y in range(256):
+    row_offset = y * 128
+    for x in range(256):
+        b = atlas_bytes[row_offset + (x // 2)]
+        v = (b & 0x0F) if (x % 2 == 0) else ((b >> 4) & 0x0F)
+        preview_grid.putpixel((x, y), int((v / 15.0) * 255))
+
 preview_grid.save(os.path.join(BASE_DIR, 'out', 'live_atlas_preview.png'))
-print('Saved updated LOAD_U/00010001.bin and live_atlas_preview.png (English font preserved!)')
+print('Saved updated LOAD_U/00010001.bin and live_atlas_preview.png (PS1 4bpp nibble order fixed, English font preserved!)')
 
 # 3. Message Encoding Function (Native RTL Order)
 def get_original_boxlow(orig_path):
@@ -320,8 +360,8 @@ slus_data[0x012D74:0x012D78] = bytes([0x68, 0x00, 0x02, 0x24])
 slus_data[0x0137E8:0x0137EC] = bytes([0x68, 0x00, 0x02, 0x24])
 # 3. 0x013C64: addiu v0, zero, 104 (0x0068)
 slus_data[0x013C64:0x013C68] = bytes([0x68, 0x00, 0x02, 0x24])
-# 4. 0x013C80: addiu v0, v0, -9 (0xFFF7)
-slus_data[0x013C80:0x013C84] = bytes([0xF7, 0xFF, 0x42, 0x24])
+# 4. 0x013C80: addiu v0, v0, -10 (0xFFF6)
+slus_data[0x013C80:0x013C84] = bytes([0xF6, 0xFF, 0x42, 0x24])
 
 open(OUT_SLUS, 'wb').write(bytes(slus_data))
 print(f'Wrote RTL-patched executable to {OUT_SLUS}')

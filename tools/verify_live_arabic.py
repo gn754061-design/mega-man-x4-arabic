@@ -1,10 +1,15 @@
 # -*- coding: utf-8 -*-
+import argparse
 import os
 import struct
 import json
 from PIL import Image
 
-BASE_DIR = r'./_work_ar'
+parser = argparse.ArgumentParser(description='Verify patched Mega Man X4 (PS1) disc image.')
+parser.add_argument('--work-dir', default=r'./_work_ar', help='Working directory')
+args, _ = parser.parse_known_args()
+
+BASE_DIR = args.work_dir
 BIN_PATH = os.path.join(BASE_DIR, 'out', 'Megaman X4 (Arabic).bin')
 FILES = os.path.join(BASE_DIR, 'disc', 'files.txt')
 USER = 2048
@@ -75,7 +80,7 @@ print('SLUS_005.61 in patched BIN matches local out/SLUS_005.61 exactly!')
 assert slus_disc[0x012D74:0x012D78] == bytes([0x68, 0x00, 0x02, 0x24]), "RTL opcode 1 mismatch!"
 assert slus_disc[0x0137E8:0x0137EC] == bytes([0x68, 0x00, 0x02, 0x24]), "RTL opcode 2 mismatch!"
 assert slus_disc[0x013C64:0x013C68] == bytes([0x68, 0x00, 0x02, 0x24]), "RTL opcode 3 mismatch!"
-assert slus_disc[0x013C80:0x013C84] == bytes([0xF7, 0xFF, 0x42, 0x24]), "RTL opcode 4 mismatch!"
+assert slus_disc[0x013C80:0x013C84] == bytes([0xF6, 0xFF, 0x42, 0x24]), "RTL opcode 4 mismatch!"
 print('All 4 RTL engine opcodes verified in disc image!')
 
 # 5. Decode first 3 messages from patched BIN to verify text

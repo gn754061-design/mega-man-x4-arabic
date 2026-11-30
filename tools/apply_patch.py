@@ -1,13 +1,21 @@
 # -*- coding: utf-8 -*-
 """Splice rebuilt members into the ARC files and the disc, then emit a .bps patch."""
+import argparse
 import json
 import os
 import struct
 import zlib
 
-SRC = r'./Megaman X4.bin'
-WORK = r'./_work_ar'
+parser = argparse.ArgumentParser(description='Splice rebuilt Arabic members into Mega Man X4 (PS1) disc and generate BPS1 patch.')
+parser.add_argument('--source', default=r'./Megaman X4.bin', help='Clean original USA SLUS-00561 BIN')
+parser.add_argument('--work-dir', default=r'./_work_ar', help='Working directory containing arc/, disc/, out/')
+parser.add_argument('--bps-out', default=None, help='Output BPS1 patch path (defaults to <work-dir>/out/MegaManX4_Arabic.bps)')
+args, _ = parser.parse_known_args()
+
+SRC = args.source
+WORK = args.work_dir
 OUT = os.path.join(WORK, 'out')
+BPS_OUT = args.bps_out or os.path.join(OUT, 'MegaManX4_Arabic.bps')
 USER = 2048
 ALIGN = 0x800
 
@@ -130,4 +138,4 @@ print('patched bin:', patched, os.path.getsize(patched), 'bytes')
 # ------------------------------------------------------------------ BPS v1
 from generate_bps import create_bps
 
-create_bps(SRC, patched, os.path.join(OUT, 'MegaManX4_Arabic.bps'), verify=True)
+create_bps(SRC, patched, BPS_OUT, verify=True)
