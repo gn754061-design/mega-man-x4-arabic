@@ -1,4 +1,11 @@
-﻿# Mega Man X4 — Arabic Localization (تعريب ميجا مان إكس 4)
+![Banner](screenshots/repo_banner.png)
+
+# Mega Man X4 — Arabic Localization (تعريب ميجا مان إكس 4)
+
+[![Release](https://img.shields.io/github/v/release/gn754061-design/mega-man-x4-arabic?label=Download%20BPS%20Patch&color=blue)](https://github.com/gn754061-design/mega-man-x4-arabic/releases/latest)
+[![Platform](https://img.shields.io/badge/Platform-PS1-informational.svg)]()
+[![Language: Arabic](https://img.shields.io/badge/Language-Arabic%20%D8%A7%D9%84%D8%B9%D8%B1%D8%A8%D9%8A%D8%A9-gold.svg)]()
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 تعريب عربي متكامل وهندسة عكسية للنسخة الأصلية من لعبة **Mega Man X4** لجهاز **PlayStation 1 (PS1 — SLUS-00561)** — *ليست نسخة الـ Recomp* — يتضمن ترجمة عربية احترافية كاملة لحملتي **X** و **Zero** (**104** رسالة)، خط عربي متصل بدقة **16×16** مع الحفاظ التام على الخط الإنجليزي للقوائم (`0x40..0x8D`)، محرك عرض عربي أصيل من اليمين إلى اليسار (**Native MIPS RTL**) مدمج داخل `SLUS_005.61`، ورقعة **BPS1** قانونية قياسية (**44.4 KB** فقط) متحقّق منها بايتاً ببايت.
 
